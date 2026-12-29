@@ -6,14 +6,14 @@ on:
 jobs:
   ios:
     name: iOS (arm64, unsigned device IPA)
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Select Xcode
-        run: sudo xcode-select -switch /Applications/Xcode.app
+        run: sudo xcode-select -switch /Applications/Xcode_26.6.app
 
       - name: Install Rust iOS target
         run: rustup target add aarch64-apple-ios
@@ -21,8 +21,29 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
+      - name: Compute the core cache key
+        id: core-key
+        run: echo "key=ios-core-device-$({ xcodebuild -version; echo "${ImageOS:-}-${ImageVersion:-}"; cmake --version | head -1; ninja --version; rustc --version; git rev-parse HEAD:pcsx2 HEAD:common HEAD:3rdparty HEAD:cmake HEAD:bin/resources/shaders HEAD:platforms/android/app/src/main/cpp/3rdparty HEAD:platforms/ios/CMakeLists.txt HEAD:platforms/ios/cmake HEAD:platforms/ios/3rdparty HEAD:platforms/ios/patches HEAD:platforms/ios/scripts/build-ios-core.sh; } | shasum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the prebuilt core
+        id: core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: platforms/ios/build/core-device
+          key: ${{ steps.core-key.outputs.key }}
+
+      - name: Age the checkout behind the prebuilt core
+        run: find . -path ./.git -prune -o -path ./platforms/ios/build -prune -o -exec touch -h -t 200001010000 {} +
+
       - name: Build the prebuilt core
         run: platforms/ios/scripts/build-ios-core.sh device
+
+      - name: Save the prebuilt core
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: platforms/ios/build/core-device
+          key: ${{ steps.core-key.outputs.key }}
 
       - name: Configure (CMake, Xcode generator, real device SDK, no signing)
         working-directory: platforms/ios

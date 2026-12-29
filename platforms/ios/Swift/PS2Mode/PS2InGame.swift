@@ -44,7 +44,9 @@ struct PS2InGame {
             return [
                 item("resume", "Resume", resume), speed,
                 item("reset", "Restart") {
-                    controller.ask("\(ps2Text("Restart Game?"))\n\(ps2Text("Restart the current game? Unsaved progress will be lost."))", onYes: reset)
+                    let heading: String = ps2Text("Restart Game?")
+                    let body: String = ps2Text("Restart the current game? Unsaved progress will be lost.")
+                    controller.ask("\(heading)\n\(body)", onYes: reset)
                 },
                 toggle("transparent", ps2Text("Transparent"), PS2Choices.isTransparentInGame) { PS2Choices.isTransparentInGame = $0 },
                 toggle("icon", ps2Text("Icon"), PS2Choices.showsIconInGame) { PS2Choices.showsIconInGame = $0 },
@@ -182,7 +184,7 @@ final class PS2States {
     private func node(_ row: SaveStateSlot, saves: Bool) -> PS2Node {
         let title = row.title(settings), preview = row.file.preview
         let delete = PS2Option(title: ps2Text("Delete")) { [self] in
-            controller.ask("\(ps2Text("Delete"))\n\(title)") { [self] in delete(row) }
+            controller.ask("\(ps2Text("Delete"))\n\(title)") { [self] in self.delete(row) }
         }
         return PS2Node(
             key: "state.\(row.slot)", title: title,

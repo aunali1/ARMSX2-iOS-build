@@ -123,8 +123,13 @@ final class PS2CdStage {
     /// The faces of a cube that face the eye, each as the BIOS lays one: nine points, eight triangles
     /// about the middle, each point's colour `base` less the light baked into it.
     private func cube(_ centre: SIMD3<Float>, _ pose: simd_float3x3, _ base: SIMD3<Float>, _ half: Float, _ alpha: Float, isCover: Bool) {
-        let corners = (0..<8).map { bits in
-            centre + pose * (SIMD3(bits & 1 != 0 ? 1 : -1, bits & 2 != 0 ? 1 : -1, bits & 4 != 0 ? 1 : -1) * half)
+        let corners: [SIMD3<Float>] = (0..<8).map { bits in
+            let signs = SIMD3<Float>(
+                bits & 1 != 0 ? 1 : -1,
+                bits & 2 != 0 ? 1 : -1,
+                bits & 4 != 0 ? 1 : -1
+            )
+            return centre + pose * (signs * half)
         }
         for (index, face) in Self.faces.enumerated() {
             let q = face.corners.map { corners[$0] }

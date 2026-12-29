@@ -20,7 +20,7 @@ struct RootLifecycleModifier: ViewModifier {
     @State private var session = GameSession.shared
 
     func body(content: Content) -> some View {
-        content
+        let changed = content
         .onAppear {
             settings.appearance.restoreDefaultAppearanceAfterAutomaticNoJITIfNeeded(
                 jitAvailable: ARMSX2Bridge.isJITAvailable()
@@ -89,6 +89,7 @@ struct RootLifecycleModifier: ViewModifier {
         .onChange(of: menuScreenActive) { _, active in
             handleMenuScreenActiveChange(active)
         }
+        let received = changed
         .onChange(of: mainAudioInterfaceActive) { _, active in
             MenuAudioPackManager.shared.setMainInterfaceActive(active)
         }
@@ -133,6 +134,7 @@ struct RootLifecycleModifier: ViewModifier {
         ) { _ in
             MenuAudioPackManager.shared.emulationAudioDidStop()
         }
+        return received
         .onReceive(
             NotificationCenter.default.publisher(
                 for: UIApplication.willResignActiveNotification

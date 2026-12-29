@@ -117,8 +117,13 @@ final class PS2Boot {
         let turn = camera * Self.rotation(cube.spin * d) * Self.rotation(cube.pose)
         let centre = camera * cube.centre - [0, 0, travel]
         // Corner bits: 4 = +x, 2 = +y, 1 = +z.
-        let corners = (0..<8).map { bits in
-            centre + turn * SIMD3(bits & 4 != 0 ? 1 : -1, bits & 2 != 0 ? 1 : -1, bits & 1 != 0 ? 1 : -1)
+        let corners: [SIMD3<Float>] = (0..<8).map { bits in
+            let signs = SIMD3<Float>(
+                bits & 4 != 0 ? 1 : -1,
+                bits & 2 != 0 ? 1 : -1,
+                bits & 1 != 0 ? 1 : -1
+            )
+            return centre + turn * signs
         }
         guard corners.allSatisfy({ $0.z >= 1 }) else { return }
         let faces = Self.faceCorners.enumerated().map { index, bits in
@@ -131,7 +136,7 @@ final class PS2Boot {
         gl.flush(target.image, .opaque)
         glass(faces.filter { !$0.isNear }, through: target, near: false)
         gl.bind(target.texture)
-        glass(faces.filter(\.isNear), through: copy, near: true)
+        glass(faces.filter { $0.isNear }, through: copy, near: true)
     }
 
     private func glass(_ faces: [Face], through behind: PS2Renderer.Target, near: Bool) {
@@ -208,9 +213,12 @@ final class PS2Boot {
             let i = Int(s), u = s - Float(i)
             let a = path[max(0, i - 1)], b = path[i], c = path[i + 1], e = path[min(last, i + 2)]
             let linear = (c - a) * u
-            let square = (2 * a - 5 * b + 4 * c - e) * (u * u)
-            let cubic = (3 * b - a - 3 * c + e) * (u * u * u)
-            return 0.5 * (2 * b + linear + square + cubic)
+            let quadratic: SIMD3<Float> = 2 * a - 5 * b + 4 * c - e
+            let square = quadratic * (u * u)
+            let cubicCoefficient: SIMD3<Float> = 3 * b - a - 3 * c + e
+            let cubic = cubicCoefficient * (u * u * u)
+            let sum: SIMD3<Float> = 2 * b + linear + square + cubic
+            return 0.5 * sum
         }
     }
 

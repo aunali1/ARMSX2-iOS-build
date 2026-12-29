@@ -120,7 +120,7 @@ final class PS2SavedStates {
         let saved = row.modifiedDate.map { SaveStateFormat.savedAt($0, settings: settings) }
         let delete = PS2Option(title: ps2Text("Delete")) { [unowned self] in
             controller.ask("\(ps2Text("Delete save state"))\n\(ps2Text("Delete %1$@ of %2$@? This can't be undone.", title, game?.displayName ?? state.serial))") { [unowned self] in
-                delete(state)
+                self.delete(state)
             }
         }
         return PS2Node(

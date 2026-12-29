@@ -129,8 +129,10 @@ struct PS2IconSys {
 
     /// The background as a page stands on it: over the console's dark blue, 128 being full.
     var backdrop: [SIMD3<Float>] {
-        zip(background, [SIMD3<Float>(26, 42, 74), [26, 42, 74], [10, 15, 30], [10, 15, 30]]).map { over, under in
-            under + (simd_min(over * 255 / 128, SIMD3(repeating: 255)) - under) * backgroundAlpha
+        let underlay: [SIMD3<Float>] = [SIMD3<Float>(26, 42, 74), [26, 42, 74], [10, 15, 30], [10, 15, 30]]
+        return zip(background, underlay).map { over, under in
+            let clamped = simd_min(over * 255 / 128, SIMD3<Float>(repeating: 255))
+            return under + (clamped - under) * backgroundAlpha
         }
     }
 
