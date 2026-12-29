@@ -41,7 +41,7 @@ struct PS2InGame {
                 resume()
             }
             speed.options = [PS2Option(title: ps2Text("Speed / Fast Forward")) { open(.speed) }]
-            return [
+            var nodes: [PS2Node] = [
                 item("resume", "Resume", resume), speed,
                 item("reset", "Restart") {
                     let heading: String = ps2Text("Restart Game?")
@@ -55,14 +55,37 @@ struct PS2InGame {
                 item("report", "Report a Problem") { open(.reportProblem) },
                 item("menu", "Back to Menu", returnToMenu),
                 item("close", "Stop Game") { controller.ask(ps2Text("Are you sure?"), onYes: close) },
-            ] + (ARMSX2Bridge.hasValidSaveStateGame() ? [states.list(saves: true, game), states.list(saves: false, game)] : []) + [
-                PS2Node(key: "ingame.overlay", title: ps2Text("Overlay (OSD)"), kind: PS2SettingsHost.kind(.overlay, controller)),
-            ] + [.graphics, .fixes, .cpu, .framePacing, .gameController, .pad].map(settings.page) + [
-                menus.achievements.node(),
-            ] + (DiscordPresence.shared.link == .unavailable ? [] : [PS2Friends.node(controller)]) + [
+            ]
+
+            let saveStates: [PS2Node] = ARMSX2Bridge.hasValidSaveStateGame()
+                ? [states.list(saves: true, game), states.list(saves: false, game)]
+                : []
+            nodes.append(contentsOf: saveStates)
+
+            nodes.append(
+                PS2Node(key: "ingame.overlay", title: ps2Text("Overlay (OSD)"),
+                        kind: PS2SettingsHost.kind(.overlay, controller))
+            )
+
+            let categories: [PerGameSettingsCategory] = [
+                .graphics, .fixes, .cpu, .framePacing, .gameController, .pad,
+            ]
+            let pages: [PS2Node] = categories.map(settings.page)
+            nodes.append(contentsOf: pages)
+
+            nodes.append(menus.achievements.node())
+
+            let friends: [PS2Node] = DiscordPresence.shared.link == .unavailable
+                ? []
+                : [PS2Friends.node(controller)]
+            nodes.append(contentsOf: friends)
+
+            let remaining: [PS2Node] = [
                 menus.patches.node(iso: ARMSX2Bridge.currentGameISOName() ?? "", .inGame), menus.textures.node(),
                 configuration(settings, menus, game?.metadata[.serial], name),
             ]
+            nodes.append(contentsOf: remaining)
+            return nodes
         }
         return PS2Node(key: Self.key, title: name, kind: .folder(folder), value: { game?.metadata[.serial] }, art: game.map { .game($0) })
     }
