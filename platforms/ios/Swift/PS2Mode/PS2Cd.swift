@@ -171,8 +171,8 @@ final class PS2CdPlayer {
         init(_ done: @escaping @MainActor (ObjectIdentifier) -> Void) { self.done = done }
 
         nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-            let song = ObjectIdentifier(player)
-            Task { @MainActor in done(song) }
+            let song = ObjectIdentifier(player), done = self.done
+            Task { @MainActor [done, song] in done(song) }
         }
     }
 }
