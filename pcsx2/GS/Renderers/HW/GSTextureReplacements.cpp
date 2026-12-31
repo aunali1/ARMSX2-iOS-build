@@ -30,11 +30,13 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <list>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -179,9 +181,10 @@ namespace GSTextureReplacements
 	static void StopUpscaleWorkers();
 	static void UpscaleWorkerEntryPoint();
 	static void RunUpscaleJob(UpscaleJob& job);
+	static void DisableUpscalingAfterFailure(const char* reason);
 	static bool ReadUpscaleSourceLevel(const GIFRegTEX0& TEX0, const GIFRegTEXA& TEXA,
 		const GSTextureCache::SourceRegion& region, GSLocalMemory& mem, UpscaleSourceLevel* level);
-	static void BuildUpscaledTexture(const UpscaleJob& job, ReplacementTexture* rtex);
+	static bool BuildUpscaledTexture(const UpscaleJob& job, ReplacementTexture* rtex);
 	static void LogUpscaleStats(const char* when);
 	static void ResetUpscaleStats();
 
@@ -1693,8 +1696,27 @@ GSTexture* GSTextureReplacements::LookupUpscaledTexture(const UpscaleRequest& re
 	return nullptr;
 }
 
-void GSTextureReplacements::BuildUpscaledTexture(const UpscaleJob& job, ReplacementTexture* rtex)
+bool GSTextureReplacements::BuildUpscaledTexture(const UpscaleJob& job, ReplacementTexture* rtex)
 {
+	if (!job.filters || job.levels.empty() || (job.scale != 2 && job.scale != 4) || job.cpu_mip_levels > 12)
+		return false;
+
+	const auto valid_level = [&job](const UpscaleSourceLevel& level) {
+		if (!level.pixels || level.width == 0 || level.height == 0 || level.width > 1024 || level.height > 1024)
+			return false;
+		if (static_cast<size_t>(level.pitch) < static_cast<size_t>(level.width) * sizeof(u32))
+			return false;
+		return static_cast<size_t>(level.width) * job.scale <= 2048 &&
+			   static_cast<size_t>(level.height) * job.scale <= 2048;
+	};
+	if (!valid_level(job.levels.front()))
+		return false;
+	for (size_t i = 1; i < job.levels.size(); i++)
+	{
+		if (!valid_level(job.levels[i]))
+			return false;
+	}
+
 	// Each level goes up by the job's scale, as one 2x pass or two. A level (and, at 4x, the
 	// intermediate image) under 8 pixels on a side has too little to filter and gets a plain
 	// bilinear 2x instead.
@@ -1742,6 +1764,24 @@ void GSTextureReplacements::BuildUpscaledTexture(const UpscaleJob& job, Replacem
 	}
 
 	rtex->generated = true;
+	return true;
+}
+
+void GSTextureReplacements::DisableUpscalingAfterFailure(const char* reason)
+{
+	const bool was_enabled = s_upscale_ready.exchange(false, std::memory_order_relaxed);
+	s_upscale_four_x.store(false, std::memory_order_relaxed);
+	if (!was_enabled)
+		return;
+
+	Console.Error("Texture upscaling disabled ({}); using native textures for this session.",
+		reason ? reason : "unknown failure");
+
+	std::unique_lock<std::mutex> lock(s_replacement_texture_cache_mutex);
+	s_upscale_stat_failed.fetch_add(1, std::memory_order_relaxed);
+	s_upscale_generation.fetch_add(1, std::memory_order_relaxed);
+	s_pending_upscale_textures.clear();
+	s_upscale_filters.reset();
 }
 
 static u64 GetThreadCpuNanoseconds()
@@ -1755,11 +1795,19 @@ static u64 GetThreadCpuNanoseconds()
 
 void GSTextureReplacements::RunUpscaleJob(UpscaleJob& job)
 {
+	if (!s_upscale_ready.load(std::memory_order_relaxed))
+		return;
+
 	ReplacementTexture rtex;
 
 	const u64 cpu_start = GetThreadCpuNanoseconds();
-	BuildUpscaledTexture(job, &rtex);
+	const bool built = BuildUpscaledTexture(job, &rtex);
 	s_upscale_stat_cpu_ns.fetch_add(GetThreadCpuNanoseconds() - cpu_start, std::memory_order_relaxed);
+	if (!built)
+	{
+		DisableUpscalingAfterFailure("invalid texture dimensions");
+		return;
+	}
 
 	// The source pixels are not needed past this point, and the cache lock is the busy one.
 	job.levels.clear();
@@ -1812,7 +1860,22 @@ void GSTextureReplacements::UpscaleWorkerEntryPoint()
 		std::optional<UpscaleJob> job = s_upscale_queue.PopNewest();
 		lock.unlock();
 
-		RunUpscaleJob(*job);
+		try
+		{
+			RunUpscaleJob(*job);
+		}
+		catch (const std::bad_alloc&)
+		{
+			DisableUpscalingAfterFailure("out of memory");
+		}
+		catch (const std::exception& e)
+		{
+			DisableUpscalingAfterFailure(e.what());
+		}
+		catch (...)
+		{
+			DisableUpscalingAfterFailure("unknown worker error");
+		}
 		job.reset();
 
 		lock.lock();
