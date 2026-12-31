@@ -825,6 +825,16 @@ set(pcsx2GSSources
 	GS/Renderers/SW/GSTextureCacheSW.cpp
 	)
 
+if(NOT MSVC)
+	set_source_files_properties(
+		GS/Renderers/HW/GSTextureReplacements.cpp
+		GS/Renderers/HW/GSTextureUpscaler.cpp
+		PROPERTIES
+			COMPILE_OPTIONS "-fexceptions"
+			SKIP_PRECOMPILE_HEADERS ON
+	)
+endif()
+
 # The Mali kernel-driver probe for the driver report: MIT-licensed C, Linux and Android only.
 if(UNIX AND NOT APPLE)
 	list(APPEND pcsx2GSSources GS/DriverReport/mali_kbase_probe.c)
