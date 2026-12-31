@@ -79,6 +79,7 @@ class TextureCacheBudget(unittest.TestCase):
             "os_proc_available_memory()", budget,
             "iOS kills an app long before physical RAM runs out, so the budget has to come "
             "from what the app may still allocate")
+        self.assertIn("budget = available / 4", budget, "leave room for the GPU copy and runtime caches")
 
     def test_low_memory_keeps_only_textures_waiting_for_their_upload(self):
         code = without_comments(REPLACEMENTS.read_text(encoding="utf-8"))

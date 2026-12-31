@@ -94,7 +94,7 @@ namespace
         s_prevFrames = frames;
         s_prevNs = ns;
         // The memory pressure source is about the whole device; iOS also closes an app at its own limit.
-        if (headroom > 0 && headroom < 350)
+        if (headroom > 0 && headroom < 1024)
             TrimTextureCache();
     }
 
@@ -174,8 +174,7 @@ void ARMSX2SessionDiagnosticsStart()
     dispatch_source_set_event_handler(s_memory, ^{
         const bool critical = dispatch_source_get_data(s_memory) & DISPATCH_MEMORYPRESSURE_CRITICAL;
         fprintf(stderr, "@@DIAG_MEM@@ t=%.1f level=%s\n", ElapsedSeconds(), critical ? "critical" : "warn");
-        if (critical)
-            TrimTextureCache();
+        TrimTextureCache();
     });
     dispatch_resume(s_memory);
 

@@ -334,11 +334,12 @@ size_t GSTextureReplacements::GetReplacementCacheBudget()
 	if (physical > RESERVE)
 		budget = static_cast<size_t>(physical) - RESERVE;
 #if defined(__APPLE__) && TARGET_OS_IPHONE
-	// iOS kills an app long before physical RAM runs out, and every replacement on screen is held
-	// twice in shared memory, here and as a GPU texture, so take half of what the app may still use.
+	// iOS kills an app long before physical RAM runs out, and every replacement is held twice:
+	// once in this CPU cache and once as a GPU texture. Reserve half the remaining headroom for
+	// the GPU copy and runtime caches so filling this cache cannot consume the whole app budget.
 	const size_t available = os_proc_available_memory();
 	if (available != 0)
-		budget = available / 2;
+		budget = available / 4;
 #endif
 	if (budget < MIN_BUDGET)
 		budget = MIN_BUDGET;
@@ -608,6 +609,17 @@ std::string GSTextureReplacements::GetDumpFilename(const TextureName& name, u32 
 void GSTextureReplacements::Initialize()
 {
 	s_current_serial = VMManager::GetDiscSerial();
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// The desktop floor keeps 800 hash-cache entries regardless of size. On iOS that can retain a
+	// large GPU-resident copy of generated textures, so keep a smaller working set. Evicted entries
+	// can be uploaded again from the CPU cache without re-upscaling.
+	GSTextureCache::HashCacheLimits hash_cache_limits = GSTextureCache::GetHashCacheLimits();
+	hash_cache_limits.floor_entries = 256;
+	hash_cache_limits.max_entries = 512;
+	hash_cache_limits.max_bytes = 64ull << 20;
+	GSTextureCache::SetHashCacheLimits(hash_cache_limits);
+#endif
 
 	if (GSConfig.DumpReplaceableTextures || GSConfig.LoadTextureReplacements)
 		StartWorkerThread();

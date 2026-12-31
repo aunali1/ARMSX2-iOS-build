@@ -7,6 +7,7 @@
 #include "GS/GSDump.h"
 #include "GS/GSFieldShow.h"
 #include "GS/Renderers/Common/GSFastStencilShadow.h"
+#include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "GS/GSSpriteCover.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -5946,6 +5947,11 @@ void GSState::GrowVertexBuffer()
 	for (const auto [pbuff, old_size, new_size] : alloc_desc)
 	{
 		void* new_buff = _aligned_malloc(new_size, 32);
+		if (!new_buff)
+		{
+			GSTextureReplacements::TrimReplacementCache();
+			new_buff = _aligned_malloc(new_size, 32);
+		}
 		if (!new_buff)
 		{
 			Console.Error("GS: failed to allocate %zu bytes for vertices and indices.", total_size);
